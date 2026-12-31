@@ -1,12 +1,13 @@
-import 'dotenv/config';
+import 'dotenv/config'
+import { loadWallet, reportFailure } from '../../common/safe-config.mjs';
 import {ethers} from "ethers";
 import { PaymasterClient } from 'megafuel-js-sdk';
 
 async function sendERC20Transaction() {
   // Provider for sending the transaction (e.g., could be a different network or provider)
   const paymasterClient = PaymasterClient.new(process.env.PAYMASTER_URL);
+  const wallet = loadWallet(ethers.Wallet, 'YOUR_PRIVATE_KEY');
   const network = await paymasterClient.getNetwork()
-  const wallet = new ethers.Wallet(process.env.YOUR_PRIVATE_KEY);
   // ERC20 token ABI (only including the transfer function)
   const tokenAbi = ["function transfer(address,uint256) returns (bool)"];
   // Create contract instance
@@ -34,8 +35,8 @@ async function sendERC20Transaction() {
   try {
     const sponsorableInfo = await paymasterClient.isSponsorable(safeTransaction);
     console.log('Sponsorable Information:', sponsorableInfo);
-  } catch (error) {
-    console.error('Error checking sponsorable status:', error);
+  } catch {
+    reportFailure('Error checking sponsorable status');
   }
 
     try {
@@ -52,9 +53,9 @@ async function sendERC20Transaction() {
       const tx = await paymasterClient.sendRawTransaction(signedTx, txOpt);
     console.log('Transaction sent:', tx);
 
-  } catch (error) {
-    console.error('Error sending transaction:', error);
+  } catch {
+    reportFailure('Error sending transaction');
   }
 }
 
-sendERC20Transaction();
+sendERC20Transaction().catch(() => reportFailure('MegaFuel wallet example failed'));

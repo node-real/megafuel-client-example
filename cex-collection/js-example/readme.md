@@ -17,7 +17,7 @@ some from the official faucet when using testnet)
     ```
 
 2. Configure the `.env`.
-   Open `.env` and replace the following placeholders:
+   Copy `.env.example` to `.env` and replace the placeholders in your local copy:
 
     - 'PAYMASTER_URL' with the Paymaster URL.
     - 'SPONSOR_URL' to the API key created by the sponsor in the Nodereal dashboard. create one

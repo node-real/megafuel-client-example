@@ -14,3 +14,8 @@
 ./cex/js-example/yarn-debug.log
 ./cex/js-example/.pnpm-debug.log
 .idea/
+
+node_modules/
+.env
+.env.*
+!.env.example

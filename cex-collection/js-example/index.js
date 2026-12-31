@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { loadWallet, reportFailure } from '../../common/safe-config.mjs'
 import {ethers} from 'ethers'
 import {PaymasterClient, SponsorClient, WhitelistType} from 'megafuel-js-sdk'
 
@@ -9,7 +10,7 @@ async function cexDoGaslessTransferTx() {
   const paymasterClient = PaymasterClient.newPrivatePaymaster(sponsorUrl, policyUUID)
   const network = await paymasterClient.getNetwork()
 
-  const wallet = new ethers.Wallet(process.env.DEPOSIT_WALLET_PRIVATE_KEY)
+  const wallet = loadWallet(ethers.Wallet, 'DEPOSIT_WALLET_PRIVATE_KEY')
   // ERC20 token ABI (only including the transfer function)
   const tokenAbi = ['function transfer(address to, uint256 amount) returns (bool)']
   // Create contract instance
@@ -38,8 +39,8 @@ async function cexDoGaslessTransferTx() {
   try {
     const sponsorableInfo = await paymasterClient.isSponsorable(safeTransaction)
     console.log('Sponsorable Information:', sponsorableInfo)
-  } catch (error) {
-    console.error('Error checking sponsorable status:', error)
+  } catch {
+    reportFailure('Error checking sponsorable status')
   }
 
   try {
@@ -48,8 +49,8 @@ async function cexDoGaslessTransferTx() {
     // Send the raw transaction using the sending provider
     const tx = await paymasterClient.sendRawTransaction(signedTx)
     console.log('Transaction sent:', tx)
-  } catch (error) {
-    console.error('Error sending transaction:', error)
+  } catch {
+    reportFailure('Error sending transaction')
   }
 }
 
@@ -89,8 +90,8 @@ async function sponsorSetUpPolicyRules() {
       Values: [process.env.CONSOLIDATION_WALLET_ADDRESS]
     });
     console.log("Added consolidation wallet to BEP20 receiver whitelist ", res3);
-  } catch (error){
-    console.error("Error:", error)
+  } catch{
+    reportFailure("MegaFuel example failed")
   }
 }
 
@@ -98,8 +99,8 @@ async function main() {
   try {
     await sponsorSetUpPolicyRules()
     await cexDoGaslessTransferTx()
-  } catch (error) {
-    console.error('Error:', error)
+  } catch {
+    reportFailure('MegaFuel example failed')
   }
 }
 

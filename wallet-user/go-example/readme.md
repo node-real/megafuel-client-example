@@ -13,7 +13,7 @@ some from the official faucet when using testnet)
     $ go mod tidy
     ```
 2. Configure the file
-   Before running the application, you need to edit the `.env` to set up the following:
+   Copy `.env.example` to `.env` and configure the following values in your local copy:
 
     - 'PAYMASTER_URL' with the Paymaster URL.
     - 'CHAIN_URL' with the BSC testnet or BSC mainnet chain URL.
@@ -23,7 +23,7 @@ some from the official faucet when using testnet)
 
 3. Run the example
    ```
-   $ go run main.go
+   $ go run ./
    ```
 
 
