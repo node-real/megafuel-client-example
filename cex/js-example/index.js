@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { loadWallet, reportFailure } from '../../common/safe-config.mjs'
 import {ethers} from 'ethers'
 import {PaymasterClient, SponsorClient, WhitelistType} from 'megafuel-js-sdk'
 
@@ -7,8 +8,8 @@ async function cexDoGaslessWithdrawTx() {
   const sponsorUrl = process.env.SPONSOR_URL
   // Provider for sending the transaction (e.g., could be a different network or provider)
   const paymasterClient = PaymasterClient.newPrivatePaymaster(sponsorUrl, policyUUID)
+  const wallet = loadWallet(ethers.Wallet, 'HOTWALLET_PRIVATE_KEY')
   const network = await paymasterClient.getNetwork()
-  const wallet = new ethers.Wallet(process.env.HOTWALLET_PRIVATE_KEY)
   // ERC20 token ABI (only including the transfer function)
   const tokenAbi = ['function transfer(address to, uint256 amount) returns (bool)']
   // Create contract instance
@@ -36,8 +37,8 @@ async function cexDoGaslessWithdrawTx() {
   try {
     const sponsorableInfo = await paymasterClient.isSponsorable(safeTransaction)
     console.log('Sponsorable Information:', sponsorableInfo)
-  } catch (error) {
-    console.error('Error checking sponsorable status:', error)
+  } catch {
+    reportFailure('Error checking sponsorable status')
   }
 
   try {
@@ -46,15 +47,15 @@ async function cexDoGaslessWithdrawTx() {
     // Send the raw transaction using the sending provider
     const tx = await paymasterClient.sendRawTransaction(signedTx)
     console.log('Transaction sent:', tx)
-  } catch (error) {
-    console.error('Error sending transaction:', error)
+  } catch {
+    reportFailure('Error sending transaction')
   }
 }
 
 async function sponsorSetUpPolicyRules() {
   const client = new SponsorClient(process.env.SPONSOR_URL)
 
-  const wallet = new ethers.Wallet(process.env.HOTWALLET_PRIVATE_KEY)
+  const wallet = loadWallet(ethers.Wallet, 'HOTWALLET_PRIVATE_KEY')
   // sponsor the tx that interact with the stable coin ERC20 contract
   try {
     // You can empty the policy rules before re-try.
@@ -81,8 +82,8 @@ async function sponsorSetUpPolicyRules() {
       Values: [wallet.address]
     });
     console.log("Added hotwallet to whitelist ", res2);
-  } catch (error){
-    console.error("Error:", error)
+  } catch{
+    reportFailure("MegaFuel example failed")
   }
 }
 
@@ -90,8 +91,8 @@ async function main() {
   try {
     await sponsorSetUpPolicyRules()
     await cexDoGaslessWithdrawTx()
-  } catch (error) {
-    console.error('Error:', error)
+  } catch {
+    reportFailure('MegaFuel example failed')
   }
 }
 

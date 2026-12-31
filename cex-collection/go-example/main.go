@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"net/http"
 	"os"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -29,7 +30,14 @@ var (
 	DepositWalletPrivateKey    string
 )
 
-func init() {
+// Avoid forwarding credentials or signed requests to redirect destinations.
+var rpcHTTPClient = &http.Client{
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+func loadConfig() {
 	err := godotenv.Load(".env")
 
 	if err != nil {
@@ -49,14 +57,15 @@ func init() {
 }
 
 func main() {
+	loadConfig()
 	sponsorSetUpPolicyRules()
 	cexDoPrivatePolicyGaslessTransfer()
 }
 
 func sponsorSetUpPolicyRules() {
-	sponsorClient, err := sponsorclient.New(context.Background(), SponsorURL)
+	sponsorClient, err := sponsorclient.New(context.Background(), SponsorURL, rpc.WithHTTPClient(rpcHTTPClient))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Failed to initialize MegaFuel client")
 	}
 
 	// sponsor the tx that interact with the stable coin ERC20 contract
@@ -66,7 +75,7 @@ func sponsorSetUpPolicyRules() {
 		Values:        []string{TokenContractAddress.String()},
 	})
 	if err != nil || !success {
-		log.Fatal("failed to add token contract whitelist", err)
+		log.Fatal("failed to add token contract whitelist")
 	}
 	// add transfer signature
 	success, err = sponsorClient.AddToWhitelist(context.Background(), sponsorclient.WhiteListArgs{
@@ -93,15 +102,15 @@ func cexDoPrivatePolicyGaslessTransfer() {
 	transferAmount := big.NewInt(1e17)
 
 	// Create a PaymasterClient (for transaction sending)
-	privatePaymasterClient, err := paymasterclient.NewPrivatePaymaster(context.Background(), SponsorURL, PolicyUUID.String())
+	privatePaymasterClient, err := paymasterclient.NewPrivatePaymaster(context.Background(), SponsorURL, PolicyUUID.String(), rpc.WithHTTPClient(rpcHTTPClient))
 	if err != nil {
-		log.Fatalf("Failed to create PaymasterClient: %v", err)
+		log.Fatal("Failed to create PaymasterClient")
 	}
 
 	// Load your private key
 	privateKey, err := crypto.HexToECDSA(DepositWalletPrivateKey)
 	if err != nil {
-		log.Fatalf("Failed to load private key: %v", err)
+		log.Fatal("Failed to load private key")
 	}
 
 	fromAddress := getAddressFromPrivateKey(DepositWalletPrivateKey)
@@ -109,13 +118,13 @@ func cexDoPrivatePolicyGaslessTransfer() {
 	// Create ERC20 transfer data
 	data, err := createERC20TransferData(ConsolidationWalletAddress, transferAmount)
 	if err != nil {
-		log.Fatalf("Failed to create ERC20 transfer data: %v", err)
+		log.Fatal("Failed to create ERC20 transfer data")
 	}
 
 	// Get the latest nonce for the from address
 	nonce, err := privatePaymasterClient.GetTransactionCount(context.Background(), fromAddress, rpc.BlockNumberOrHashWithNumber(rpc.PendingBlockNumber))
 	if err != nil {
-		log.Fatalf("Failed to get nonce: %v", err)
+		log.Fatal("Failed to get nonce")
 	}
 
 	// Create the transaction
@@ -125,18 +134,18 @@ func cexDoPrivatePolicyGaslessTransfer() {
 	// Get the chain ID
 	chainID, err := privatePaymasterClient.ChainID(context.Background())
 	if err != nil {
-		log.Fatalf("Failed to get chain ID: %v", err)
+		log.Fatal("Failed to get chain ID")
 	}
 
 	// Sign the transaction
 	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(chainID), privateKey)
 	if err != nil {
-		log.Fatalf("Failed to sign transaction: %v", err)
+		log.Fatal("Failed to sign transaction")
 	}
 
 	txInput, err := signedTx.MarshalBinary()
 	if err != nil {
-		log.Fatalf("Failed to marshal transaction: %v", err)
+		log.Fatal("Failed to marshal transaction")
 	}
 
 	// Convert to Transaction struct for IsSponsorable check
@@ -152,7 +161,7 @@ func cexDoPrivatePolicyGaslessTransfer() {
 	// Check if the transaction is sponsorable
 	sponsorableInfo, err := privatePaymasterClient.IsSponsorable(context.Background(), sponsorableTx)
 	if err != nil {
-		log.Fatalf("Error checking sponsorable status: %v", err)
+		log.Fatal("Error checking sponsorable status")
 	}
 
 	jsonInfo, _ := json.MarshalIndent(sponsorableInfo, "", "  ")
@@ -162,7 +171,7 @@ func cexDoPrivatePolicyGaslessTransfer() {
 		// Send the transaction using PaymasterClient
 		_, err = privatePaymasterClient.SendRawTransaction(context.Background(), txInput, nil)
 		if err != nil {
-			log.Fatalf("Failed to send sponsorable transaction: %v", err)
+			log.Fatal("Failed to send sponsorable transaction")
 		}
 		fmt.Printf("Sponsorable transaction sent: %s\n", signedTx.Hash())
 	} else {
@@ -174,7 +183,7 @@ func getAddressFromPrivateKey(pk string) common.Address {
 	// Load your private key
 	privateKey, err := crypto.HexToECDSA(pk)
 	if err != nil {
-		log.Fatalf("Failed to load private key: %v", err)
+		log.Fatal("Failed to load private key")
 	}
 
 	publicKey := privateKey.Public()

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"net/http"
 	"os"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -30,7 +31,14 @@ var (
 	UserPrivateKey       string
 )
 
-func init() {
+// Avoid forwarding credentials or signed requests to redirect destinations.
+var rpcHTTPClient = &http.Client{
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+func loadConfig() {
 	err := godotenv.Load(".env")
 
 	if err != nil {
@@ -51,6 +59,7 @@ func init() {
 }
 
 func main() {
+	loadConfig()
 	payAmount := big.NewInt(1e17)
 
 	paymentGatewaySetUpPolicyRules(RecipientAddress)
@@ -59,9 +68,9 @@ func main() {
 }
 
 func paymentGatewaySetUpPolicyRules(receiver common.Address) {
-	sponsorClient, err := sponsorclient.New(context.Background(), SponsorURL)
+	sponsorClient, err := sponsorclient.New(context.Background(), SponsorURL, rpc.WithHTTPClient(rpcHTTPClient))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Failed to initialize MegaFuel client")
 	}
 
 	// sponsor the tx that interact with the stable coin ERC20 contract
@@ -104,7 +113,7 @@ func paymentGatewaySetUpPolicyRules(receiver common.Address) {
 	// get the receiver whitelist, the Payment Gateway may need to update the whitelist according to its need.
 	result, err := sponsorClient.GetWhitelist(context.Background(), receiverWhitelist)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Failed to initialize MegaFuel client")
 	}
 
 	addresses, ok := result.([]interface{})
@@ -119,15 +128,15 @@ func paymentGatewaySetUpPolicyRules(receiver common.Address) {
 }
 
 func userDoGaslessPayment(receiver common.Address, amount *big.Int) {
-	paymasterClient, err := paymasterclient.New(context.Background(), PaymasterURL)
+	paymasterClient, err := paymasterclient.New(context.Background(), PaymasterURL, rpc.WithHTTPClient(rpcHTTPClient))
 	if err != nil {
-		log.Fatalf("Failed to create PaymasterClient: %v", err)
+		log.Fatal("Failed to create PaymasterClient")
 	}
 
 	// Load your private key
 	privateKey, err := crypto.HexToECDSA(UserPrivateKey)
 	if err != nil {
-		log.Fatalf("Failed to load private key: %v", err)
+		log.Fatal("Failed to load private key")
 	}
 
 	publicKey := privateKey.Public()
@@ -140,13 +149,13 @@ func userDoGaslessPayment(receiver common.Address, amount *big.Int) {
 	// Create ERC20 transfer data
 	data, err := createERC20TransferData(receiver, amount)
 	if err != nil {
-		log.Fatalf("Failed to create ERC20 transfer data: %v", err)
+		log.Fatal("Failed to create ERC20 transfer data")
 	}
 
 	blockNumber := rpc.PendingBlockNumber
 	nonce, err := paymasterClient.GetTransactionCount(context.Background(), fromAddress, rpc.BlockNumberOrHash{BlockNumber: &blockNumber})
 	if err != nil {
-		log.Fatalf("Failed to get nonce: %v", err)
+		log.Fatal("Failed to get nonce")
 	}
 
 	// Create the transaction
@@ -156,18 +165,18 @@ func userDoGaslessPayment(receiver common.Address, amount *big.Int) {
 	// Get the chain ID
 	chainID, err := paymasterClient.ChainID(context.Background())
 	if err != nil {
-		log.Fatalf("Failed to get chain ID: %v", err)
+		log.Fatal("Failed to get chain ID")
 	}
 
 	// Sign the transaction
 	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(chainID), privateKey)
 	if err != nil {
-		log.Fatalf("Failed to sign transaction: %v", err)
+		log.Fatal("Failed to sign transaction")
 	}
 
 	txInput, err := signedTx.MarshalBinary()
 	if err != nil {
-		log.Fatalf("Failed to marshal transaction: %v", err)
+		log.Fatal("Failed to marshal transaction")
 	}
 
 	// Convert to Transaction struct for IsSponsorable check
@@ -183,7 +192,7 @@ func userDoGaslessPayment(receiver common.Address, amount *big.Int) {
 	// Check if the transaction is sponsorable
 	sponsorableInfo, err := paymasterClient.IsSponsorable(context.Background(), sponsorableTx)
 	if err != nil {
-		log.Fatalf("Error checking sponsorable status: %v", err)
+		log.Fatal("Error checking sponsorable status")
 	}
 	fmt.Printf("Sponsorable Information:\n%+v\n", sponsorableInfo)
 
@@ -194,7 +203,7 @@ func userDoGaslessPayment(receiver common.Address, amount *big.Int) {
 		// better understand wallet usage patterns and improve service.
 		_, err = paymasterClient.SendRawTransaction(context.Background(), txInput, &paymasterclient.TransactionOptions{UserAgent: "myWalletName/v1.0.0"})
 		if err != nil {
-			log.Fatalf("Failed to send sponsorable transaction: %v", err)
+			log.Fatal("Failed to send sponsorable transaction")
 		}
 		fmt.Printf("Sponsorable transaction sent: %s\n", signedTx.Hash())
 	} else {

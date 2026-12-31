@@ -13,7 +13,7 @@ from the official faucet)
     ```
 
 2. Configure the `.env`.
-   Open `.env` and replace the following placeholders:
+   Copy `.env.example` to `.env` and replace the placeholders in your local copy:
 
     - 'PAYMASTER_URL' with the Paymaster URL.
     - 'TOKEN_CONTRACT_ADDRESS' with the address of the ERC20 token you want to send.
